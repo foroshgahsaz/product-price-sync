@@ -1,0 +1,278 @@
+<?php
+class PPS_Settings
+{
+
+    public function __construct()
+    {
+        add_action('admin_menu', array($this, 'add_admin_menu'));
+        add_action('admin_init', array($this, 'register_settings'));
+    }
+
+    public function add_admin_menu()
+    {
+        add_options_page(
+            'تنظیمات همگام‌سازی قیمت',
+            'همگام‌سازی قیمت',
+            'manage_options',
+            'pps-settings',
+            array($this, 'render_settings_page')
+        );
+    }
+
+    public function register_settings()
+    {
+        register_setting('pps_settings_group', 'pps_auto_update_interval');
+        register_setting('pps_settings_group', 'pps_api_url');
+        register_setting('pps_settings_group', 'pps_api_token');
+        register_setting('pps_settings_group', 'pps_post_types');
+
+        add_settings_section(
+            'pps_api_section',
+            'تنظیمات API',
+            array($this, 'render_api_section'),
+            'pps-settings'
+        );
+
+        add_settings_field(
+            'pps_api_url',
+            'آدرس پایه API',
+            array($this, 'render_api_url_field'),
+            'pps-settings',
+            'pps_api_section'
+        );
+
+        add_settings_field(
+            'pps_api_token',
+            '🔑 توکن API',
+            array($this, 'render_api_token_field'),
+            'pps-settings',
+            'pps_api_section'
+        );
+
+        add_settings_field(
+            'pps_post_types',
+            '📋 انواع محتوا',
+            array($this, 'render_post_types_field'),
+            'pps-settings',
+            'pps_api_section'
+        );
+
+        add_settings_field(
+            'pps_auto_update_interval',
+            'بازه بروزرسانی خودکار',
+            array($this, 'render_auto_update_field'),
+            'pps-settings',
+            'pps_api_section'
+        );
+    }
+
+    public function render_settings_page()
+    {
+?>
+        <div class="wrap">
+            <h1>⚙️ تنظیمات همگام‌سازی قیمت محصولات</h1>
+
+            <div style="background: #e8f4fd; padding: 15px; border-right: 4px solid #2196F3; margin: 20px 0;">
+                <h3 style="margin-top: 0;">ℹ️ توضیحات مهم</h3>
+                <p>✅ برای کدهای محصول که با <code>bast-darbast_</code> شروع می‌شوند، توکن ارسال نمی‌شود (رایگان)</p>
+                <p>✅ برای بقیه کدهای محصول، توکن الزامی است</p>
+            </div>
+
+            <form method="post" action="options.php">
+                <?php
+                settings_fields('pps_settings_group');
+                do_settings_sections('pps-settings');
+                submit_button();
+                ?>
+            </form>
+
+            <div style="margin-top: 30px; padding: 15px; background: #f5f5f5;">
+                <h3>🔄 بروزرسانی دسته‌جمعی قیمت‌ها</h3>
+                <p>با کلیک روی دکمه زیر، قیمت تمام محصولاتی که کد محصول دارند بروزرسانی می‌شوند.</p>
+                <button type="button" id="pps_bulk_update" class="button button-primary">بروزرسانی دسته‌جمعی</button>
+                <span id="pps_bulk_loading" style="display: none; margin-right: 10px;">⏳ در حال بروزرسانی...</span>
+                <div id="pps_bulk_results" style="margin-top: 10px;"></div>
+            </div>
+
+            <div style="margin-top: 20px; padding: 15px; background: #fff; border: 1px solid #ddd;">
+                <h3>📋 آخرین 10 بروزرسانی</h3>
+                <?php $this->render_latest_updates(); ?>
+            </div>
+
+            <div style="margin-top: 20px; padding: 15px; background: #fff6e5;">
+                <h3>📖 راهنمای استفاده</h3>
+                <ul>
+                    <li>✅ کد محصول را در متاباکس هر محصول وارد کنید</li>
+                    <li>✅ کدهای معتبر مانند: <code>bast-darbast_</code> (رایگان), <code>felenj-geludar_</code>, <code>gap_</code></li>
+                    <li>✅ از دکمه بروزرسانی برای دریافت قیمت استفاده کنید</li>
+                    <li>✅ سیستم هر 30 دقیقه یکبار اجازه بروزرسانی می‌دهد</li>
+                    <li>✅ سوابق قیمت در <code>product_price_list</code> ذخیره می‌شود</li>
+                </ul>
+            </div>
+        </div>
+
+        <script>
+            jQuery(document).ready(function($) {
+                $('#pps_bulk_update').on('click', function() {
+                    $('#pps_bulk_loading').show();
+                    $('#pps_bulk_results').html('');
+
+                    $.ajax({
+                        url: '<?php echo admin_url('admin-ajax.php'); ?>',
+                        type: 'POST',
+                        data: {
+                            action: 'pps_bulk_update_prices',
+                            nonce: '<?php echo wp_create_nonce("pps_bulk_update"); ?>'
+                        },
+                        success: function(response) {
+                            $('#pps_bulk_loading').hide();
+                            if (response.success) {
+                                $('#pps_bulk_results').html('<div class="notice notice-success"><p>' + response.data.message + '</p></div>');
+                            } else {
+                                $('#pps_bulk_results').html('<div class="notice notice-error"><p>' + response.data + '</p></div>');
+                            }
+                        },
+                        error: function() {
+                            $('#pps_bulk_loading').hide();
+                            $('#pps_bulk_results').html('<div class="notice notice-error"><p>❌ خطا در ارتباط با سرور.</p></div>');
+                        }
+                    });
+                });
+            });
+        </script>
+
+        <style>
+            .notice-success {
+                background: #d4edda;
+                border: 1px solid #c3e6cb;
+                color: #155724;
+                padding: 10px;
+                margin-top: 10px;
+            }
+
+            .notice-error {
+                background: #f8d7da;
+                border: 1px solid #f5c6cb;
+                color: #721c24;
+                padding: 10px;
+                margin-top: 10px;
+            }
+        </style>
+<?php
+    }
+
+    public function render_api_section()
+    {
+        echo '<p>تنظیمات مربوط به API و توکن دسترسی</p>';
+    }
+
+    public function render_api_url_field()
+    {
+        $api_url = get_option('pps_api_url', 'https://ahan-price-api.spaindoh.workers.dev/');
+        echo '<input type="url" name="pps_api_url" value="' . esc_attr($api_url) . '" class="regular-text" />';
+        echo '<p class="description">آدرس پایه API را وارد کنید.</p>';
+    }
+
+    public function render_api_token_field()
+    {
+        $api_token = get_option('pps_api_token', '');
+        echo '<input type="text" name="pps_api_token" value="' . esc_attr($api_token) . '" class="regular-text" placeholder="توکن API خود را وارد کنید" />';
+        echo '<p class="description">⚠️ این توکن برای کدهای محصولی که با <code>bast-darbast_</code> شروع نمی‌شوند الزامی است.</p>';
+    }
+
+    public function render_post_types_field()
+    {
+        $selected_post_types = get_option('pps_post_types', array('product'));
+        if (! is_array($selected_post_types)) {
+            $selected_post_types = array('product');
+        }
+
+        $post_types = get_post_types(array('public' => true), 'objects');
+
+        echo '<div style="max-height: 200px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; background: #fff;">';
+        foreach ($post_types as $post_type) {
+            $checked = in_array($post_type->name, $selected_post_types) ? 'checked' : '';
+            echo '<label style="display: block; margin-bottom: 5px;">';
+            echo '<input type="checkbox" name="pps_post_types[]" value="' . esc_attr($post_type->name) . '" ' . $checked . ' /> ';
+            echo esc_html($post_type->label) . ' <code>(' . esc_html($post_type->name) . ')</code>';
+            echo '</label>';
+        }
+        echo '</div>';
+        echo '<p class="description">انواع محتوایی که می‌خواهید متاباکس قیمت روی آن‌ها نمایش داده شود را انتخاب کنید.</p>';
+    }
+
+    public function render_auto_update_field()
+    {
+        $interval = get_option('pps_auto_update_interval', 'twice_daily');
+        $options = array(
+            'hourly' => 'ساعتی',
+            'twice_daily' => 'دو بار در روز',
+            'daily' => 'روزانه',
+            'weekly' => 'هفتگی'
+        );
+
+        echo '<select name="pps_auto_update_interval">';
+        foreach ($options as $value => $label) {
+            echo '<option value="' . $value . '" ' . selected($interval, $value, false) . '>' . $label . '</option>';
+        }
+        echo '</select>';
+        echo '<p class="description">بازه زمانی بروزرسانی خودکار قیمت‌ها را انتخاب کنید.</p>';
+    }
+
+    public function render_latest_updates()
+    {
+        $post_types = get_option('pps_post_types', array('product'));
+        if (! is_array($post_types) || empty($post_types)) {
+            $post_types = array('product');
+        }
+
+        $products = get_posts(array(
+            'post_type' => $post_types,
+            'meta_key' => '_pps_last_updated',
+            'orderby' => 'meta_value',
+            'order' => 'DESC',
+            'posts_per_page' => 10,
+            'meta_query' => array(
+                array(
+                    'key' => '_pps_product_code',
+                    'compare' => 'EXISTS'
+                )
+            )
+        ));
+
+        if (empty($products)) {
+            echo '<p style="color: #888;">هنوز هیچ بروزرسانی انجام نشده است.</p>';
+            return;
+        }
+
+        echo '<table class="wp-list-table widefat fixed striped" style="margin-top: 10px;">';
+        echo '<thead>';
+        echo '<tr>';
+        echo '<th style="width: 40%;">عنوان محصول</th>';
+        echo '<th style="width: 15%;">کد محصول</th>';
+        echo '<th style="width: 20%;">قیمت فعلی</th>';
+        echo '<th style="width: 25%;">آخرین بروزرسانی</th>';
+        echo '</tr>';
+        echo '</thead>';
+        echo '<tbody>';
+
+        foreach ($products as $product) {
+            $product_code = get_post_meta($product->ID, '_pps_product_code', true);
+            $current_price = get_post_meta($product->ID, '_pps_current_price', true);
+            $last_updated = get_post_meta($product->ID, '_pps_last_updated', true);
+
+            $price_display = $current_price ? number_format($current_price) . ' تومان' : '---';
+            $date_display = $last_updated ? parsidate('Y-m-d H:i:s', strtotime($last_updated), 'per') : '---';
+
+            echo '<tr>';
+            echo '<td><a href="' . get_edit_post_link($product->ID) . '" target="_blank">' . esc_html($product->post_title) . '</a></td>';
+            echo '<td><code>' . esc_html($product_code) . '</code></td>';
+            echo '<td style="font-weight: bold; color: #0073aa;">' . $price_display . '</td>';
+            echo '<td>' . $date_display . '</td>';
+            echo '</tr>';
+        }
+
+        echo '</tbody>';
+        echo '</table>';
+    }
+}
