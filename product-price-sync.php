@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Product Price Sync
  * Description: افزونه همگام‌سازی قیمت محصولات با API خارجی
- * Version: 1.2.0
+ * Version: 1.2.1
  * Author: محمد سیفی
  */
 
@@ -13,6 +13,22 @@ if (! defined('ABSPATH')) {
 
 define('PPS_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('PPS_PLUGIN_PATH', plugin_dir_path(__FILE__));
+define('PPS_CURRENCY_LABEL', 'ریال');
+
+/**
+ * Format a numeric amount with thousand separators and the plugin currency label.
+ *
+ * @param int|float|string $amount
+ * @return string Empty string when amount is not numeric.
+ */
+function pps_format_price_with_unit($amount)
+{
+    if ($amount === '' || $amount === null || ! is_numeric($amount)) {
+        return '';
+    }
+
+    return number_format((float) $amount) . ' ' . PPS_CURRENCY_LABEL;
+}
 
 require_once PPS_PLUGIN_PATH . 'includes/admin/metabox.php';
 require_once PPS_PLUGIN_PATH . 'includes/admin/settings.php';

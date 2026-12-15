@@ -261,7 +261,7 @@ class PPS_Settings
             $current_price = get_post_meta($product->ID, '_pps_current_price', true);
             $last_updated = get_post_meta($product->ID, '_pps_last_updated', true);
 
-            $price_display = $current_price ? number_format($current_price) . ' تومان' : '---';
+            $price_display = $current_price ? pps_format_price_with_unit( $current_price ) : '---';
             $date_display = $last_updated ? parsidate('Y-m-d H:i:s', strtotime($last_updated), 'per') : '---';
 
             echo '<tr>';

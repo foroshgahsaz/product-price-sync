@@ -53,7 +53,7 @@ class PPS_Metabox
                     <p>
                         <label for="pps_current_price"><strong>💵 قیمت فعلی:</strong></label>
                         <span id="pps_current_price_display" style="font-size: 18px; color: #0073aa; font-weight: bold; display: block; margin-top: 5px;">
-                            <?php echo $current_price ? number_format($current_price) . ' تومان' : '---'; ?>
+                            <?php echo $current_price ? esc_html( pps_format_price_with_unit( $current_price ) ) : '---'; ?>
                         </span>
                     </p>
                 </div>
@@ -80,7 +80,7 @@ class PPS_Metabox
                             $price = isset($item['price']) ? number_format($item['price']) : '---';
                             $date = isset($item['date']) ? parsidate('Y-m-d H:i:s', $item['date']) : '---';
                         ?>
-                            <li><?php echo $price; ?> تومان - <?php echo $date; ?></li>
+                            <li><?php echo esc_html( $price ); ?> <?php echo esc_html( PPS_CURRENCY_LABEL ); ?> - <?php echo esc_html( $date ); ?></li>
                         <?php endforeach; ?>
                     </ul>
                     <small style="color: #888;">تعداد کل سوابق: <?php echo count($price_history); ?></small>
@@ -129,7 +129,7 @@ class PPS_Metabox
                             $('#pps_loading').hide();
 
                             if (response.success) {
-                                $('#pps_current_price_display').text(response.data.formatted_price + ' تومان');
+                                $('#pps_current_price_display').text(response.data.formatted_price + ' <?php echo esc_js( PPS_CURRENCY_LABEL ); ?>');
                                 $('#pps_last_updated_display').text(response.data.last_updated);
 
                                 $('#pps_message').html('✅ قیمت با موفقیت بروزرسانی شد.').addClass('success').show();
