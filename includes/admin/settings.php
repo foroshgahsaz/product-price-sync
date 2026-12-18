@@ -139,7 +139,13 @@ class PPS_Settings
             </div>
 
             <div style="margin-top: 20px; padding: 15px; background: #fff; border: 1px solid #ddd;">
-                <h3>📋 آخرین 10 بروزرسانی</h3>
+                <h3>📜 تاریخچه بروزرسانی خودکار و دسته‌جمعی</h3>
+                <p style="color:#666;">جزئیات هر اجرا (موفق، ناموفق، خطای منبع) برای حداکثر <?php echo (int) PPS_Update_History::MAX_RUNS; ?> اجرای اخیر ذخیره می‌شود.</p>
+                <?php $this->render_update_run_history(); ?>
+            </div>
+
+            <div style="margin-top: 20px; padding: 15px; background: #fff; border: 1px solid #ddd;">
+                <h3>📋 آخرین 10 بروزرسانی قیمت محصولات</h3>
                 <?php $this->render_latest_updates(); ?>
             </div>
 
@@ -201,6 +207,29 @@ class PPS_Settings
                 padding: 10px;
                 margin-top: 10px;
             }
+
+            .pps-run-history details {
+                margin-bottom: 12px;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                background: #fafafa;
+            }
+
+            .pps-run-history summary {
+                cursor: pointer;
+                padding: 10px 12px;
+                font-weight: 600;
+            }
+
+            .pps-run-history .pps-run-body {
+                padding: 0 12px 12px;
+            }
+
+            .pps-status-success { color: #1e7e34; font-weight: 600; }
+            .pps-status-partial { color: #856404; font-weight: 600; }
+            .pps-status-failed { color: #b52b27; font-weight: 600; }
+            .pps-item-success { background: #edf7ed; }
+            .pps-item-failed { background: #fdeaea; }
         </style>
 <?php
     }
@@ -327,6 +356,88 @@ class PPS_Settings
         }
         echo '</select>';
         echo '<p class="description">بازه زمانی بروزرسانی خودکار قیمت‌ها را انتخاب کنید.</p>';
+    }
+
+    public function render_update_run_history()
+    {
+        $runs = PPS_Update_History::get_runs(12);
+
+        if (empty($runs)) {
+            echo '<p style="color: #888;">هنوز اجرای خودکار یا دسته‌جمعی ثبت نشده است.</p>';
+            return;
+        }
+
+        echo '<div class="pps-run-history">';
+
+        foreach ($runs as $run) {
+            $status = isset($run['overall_status']) ? $run['overall_status'] : 'partial';
+            $status_class = 'pps-status-partial';
+            if ($status === 'success') {
+                $status_class = 'pps-status-success';
+            } elseif ($status === 'failed' || $status === 'empty') {
+                $status_class = 'pps-status-failed';
+            }
+
+            $started = isset($run['started_at']) ? $run['started_at'] : '---';
+            if (function_exists('parsidate')) {
+                $ts = strtotime($started);
+                if ($ts) {
+                    $started = parsidate('Y-m-d H:i:s', $ts, 'per');
+                }
+            }
+
+            $summary_line = isset($run['overall_message']) ? $run['overall_message'] : '';
+            $trigger_label = isset($run['trigger_label']) ? $run['trigger_label'] : '';
+            $counts = isset($run['summary']) ? $run['summary'] : array();
+
+            echo '<details>';
+            echo '<summary><span class="' . esc_attr($status_class) . '">' . esc_html(strtoupper($status)) . '</span> ';
+            echo esc_html($trigger_label) . ' — ' . esc_html($started);
+            if (! empty($counts)) {
+                echo ' <span style="color:#666;font-weight:normal;">(موفق: ' . intval($counts['success']) . ' / ناموفق: ' . intval($counts['failed']) . ')</span>';
+            }
+            echo '</summary>';
+            echo '<div class="pps-run-body">';
+            echo '<p>' . esc_html($summary_line) . '</p>';
+
+            if (! empty($run['items']) && is_array($run['items'])) {
+                echo '<table class="widefat striped" style="margin-top:8px;">';
+                echo '<thead><tr>';
+                echo '<th>محصول</th><th>کد</th><th>وضعیت</th><th>قبل</th><th>بعد</th><th>جزئیات</th>';
+                echo '</tr></thead><tbody>';
+
+                foreach ($run['items'] as $item) {
+                    $ok = ! empty($item['success']);
+                    $row_class = $ok ? 'pps-item-success' : 'pps-item-failed';
+                    $title = isset($item['product_title']) ? $item['product_title'] : '---';
+                    $pid = isset($item['product_id']) ? (int) $item['product_id'] : 0;
+                    $code = isset($item['product_code']) ? $item['product_code'] : '---';
+                    $before = isset($item['price_before']) && is_numeric($item['price_before']) ? number_format((float) $item['price_before']) : '---';
+                    $after = isset($item['price_after']) && is_numeric($item['price_after']) ? number_format((float) $item['price_after']) : '---';
+                    $msg = isset($item['message']) ? $item['message'] : '';
+                    $http = isset($item['http_status']) && $item['http_status'] ? 'HTTP ' . (int) $item['http_status'] . ' — ' : '';
+
+                    echo '<tr class="' . esc_attr($row_class) . '">';
+                    if ($pid > 0) {
+                        echo '<td><a href="' . esc_url(get_edit_post_link($pid)) . '" target="_blank">' . esc_html($title) . '</a></td>';
+                    } else {
+                        echo '<td>' . esc_html($title) . '</td>';
+                    }
+                    echo '<td><code>' . esc_html($code) . '</code></td>';
+                    echo '<td>' . ($ok ? '✅ موفق' : '❌ ناموفق') . '</td>';
+                    echo '<td>' . esc_html($before) . '</td>';
+                    echo '<td>' . esc_html($after) . '</td>';
+                    echo '<td style="max-width:320px;">' . esc_html($http . $msg) . '</td>';
+                    echo '</tr>';
+                }
+
+                echo '</tbody></table>';
+            }
+
+            echo '</div></details>';
+        }
+
+        echo '</div>';
     }
 
     public function render_latest_updates()
