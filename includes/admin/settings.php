@@ -31,6 +31,9 @@ class PPS_Settings
         register_setting('pps_settings_group', 'pps_theme_fix_scope', array(
             'sanitize_callback' => array($this, 'sanitize_theme_fix_scope'),
         ));
+        register_setting('pps_settings_group', 'pps_price_display_mode', array(
+            'sanitize_callback' => array($this, 'sanitize_price_display_mode'),
+        ));
 
         add_settings_section(
             'pps_api_section',
@@ -79,6 +82,14 @@ class PPS_Settings
         );
 
         add_settings_field(
+            'pps_price_display_mode',
+            'نمایش قیمت در سایت',
+            array($this, 'render_price_display_mode_field'),
+            'pps-settings',
+            'pps_theme_section'
+        );
+
+        add_settings_field(
             'pps_theme_currency_fix',
             'جایگزینی «تومان» در خروجی قالب',
             array($this, 'render_theme_currency_fix_field'),
@@ -105,7 +116,7 @@ class PPS_Settings
                 <h3 style="margin-top: 0;">ℹ️ توضیحات مهم</h3>
                 <p>✅ برای کدهای محصول که با <code>bast-darbast_</code> شروع می‌شوند، توکن ارسال نمی‌شود (رایگان)</p>
                 <p>✅ برای بقیه کدهای محصول، توکن الزامی است</p>
-                <p>✅ اگر قالب کدشده است و هنوز «تومان» می‌بینید، بخش <strong>قالب کدشده</strong> را فعال کنید.</p>
+                <p>✅ قالب کدشده: حالت <strong>تومان (÷۱۰)</strong> را انتخاب کنید تا عدد با برچسب تومان هماهنگ شود.</p>
             </div>
 
             <form method="post" action="options.php">
@@ -152,7 +163,7 @@ class PPS_Settings
                         type: 'POST',
                         data: {
                             action: 'pps_bulk_update_prices',
-                            nonce: '<?php echo wp_create_nonce("pps_bulk_update"); ?>'
+                            nonce: '<?php echo wp_create_nonce("pps_bulk_update_prices"); ?>'
                         },
                         success: function(response) {
                             $('#pps_bulk_loading').hide();
@@ -243,9 +254,32 @@ class PPS_Settings
         return in_array($value, $allowed, true) ? $value : 'configured_post_types';
     }
 
+    public function sanitize_price_display_mode($value)
+    {
+        $allowed = array('toman_from_rial', 'rial_as_stored');
+
+        return in_array($value, $allowed, true) ? $value : 'toman_from_rial';
+    }
+
     public function render_theme_section()
     {
-        echo '<p>وقتی نمی‌توانید فایل قالب را ویرایش کنید، افزونه قبل از ارسال HTML به مرورگر «تومان» را با «ریال» عوض می‌کند.</p>';
+        echo '<p>برای قالب کدشده: قیمت ذخیره‌شده (ریال API) را برای نمایش در سایت تبدیل کنید یا فقط برچسب HTML را عوض کنید.</p>';
+    }
+
+    public function render_price_display_mode_field()
+    {
+        $mode = pps_get_price_display_mode();
+        $options = array(
+            'toman_from_rial' => 'تومان برای قالب — عدد ÷ ۱۰ (مثلاً ۱٬۰۷۲٬۲۷۳ ریال → ۱۰۷٬۲۷۳ تومان)',
+            'rial_as_stored'    => 'ریال همان‌طور که در API ذخیره شده',
+        );
+
+        echo '<select name="pps_price_display_mode">';
+        foreach ($options as $value => $label) {
+            echo '<option value="' . esc_attr($value) . '" ' . selected($mode, $value, false) . '>' . esc_html($label) . '</option>';
+        }
+        echo '</select>';
+        echo '<p class="description">در حالت اول، «تومان» روی قالب درست می‌ماند؛ فقط عدد برای نمایش کوچک‌تر می‌شود.</p>';
     }
 
     public function render_theme_currency_fix_field()
@@ -256,7 +290,7 @@ class PPS_Settings
         echo '<input type="checkbox" name="pps_theme_currency_fix" value="1" ' . checked($enabled, '1', false) . ' /> ';
         echo 'فعال — جایگزینی خودکار در صفحات انتخاب‌شده';
         echo '</label>';
-        echo '<p class="description">برای قالب‌های ionCube / Zend Guard و مشابه. روی متن مقالات تأثیر نمی‌گذارد اگر محدوده را «انواع محتوای انتخاب‌شده» بگذارید.</p>';
+        echo '<p class="description">فقط در حالت «ریال همان‌طور که ذخیره شده» لازم است. در حالت تومان (÷۱۰) غیرفعال بگذارید.</p>';
     }
 
     public function render_theme_fix_scope_field()
