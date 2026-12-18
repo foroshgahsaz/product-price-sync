@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Product Price Sync
  * Description: افزونه همگام‌سازی قیمت محصولات با API خارجی
- * Version: 1.2.4
+ * Version: 1.2.5
  * Author: محمد سیفی
  */
 
