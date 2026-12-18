@@ -17,7 +17,7 @@ class PPS_Shortcode {
             return '<span class="pps-price not-available">قیمت موجود نیست</span>';
         }
         
-        $formatted_price = number_format( $price ) . ' تومان';
+        $formatted_price = pps_format_price_with_unit( $price );
         $last_updated = get_post_meta( $product_id, '_pps_last_updated', true );
         
         $output = '<div class="pps-price-display">';
