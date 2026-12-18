@@ -34,6 +34,9 @@ class PPS_Settings
         register_setting('pps_settings_group', 'pps_price_display_mode', array(
             'sanitize_callback' => array($this, 'sanitize_price_display_mode'),
         ));
+        register_setting('pps_settings_group', 'pps_chart_unit_label', array(
+            'sanitize_callback' => array($this, 'sanitize_checkbox'),
+        ));
 
         add_settings_section(
             'pps_api_section',

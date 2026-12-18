@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Product Price Sync
  * Description: افزونه همگام‌سازی قیمت محصولات با API خارجی
- * Version: 1.2.3
+ * Version: 1.2.4
  * Author: محمد سیفی
  */
 
@@ -117,6 +117,75 @@ function pps_get_stored_price_raw($post_id)
     );
 
     return ($value === null || $value === '') ? null : $value;
+}
+
+/**
+ * Raw product_price_list meta (price history for charts).
+ *
+ * @param int $post_id
+ * @return array<int, array<string, mixed>>
+ */
+function pps_get_stored_price_history_raw($post_id)
+{
+    global $wpdb;
+
+    $post_id = (int) $post_id;
+    if ($post_id <= 0) {
+        return array();
+    }
+
+    $value = $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = 'product_price_list' LIMIT 1",
+            $post_id
+        )
+    );
+
+    if ($value === null || $value === '') {
+        return array();
+    }
+
+    $history = maybe_unserialize($value);
+
+    return is_array($history) ? $history : array();
+}
+
+/**
+ * Unique stored (API) price amounts used on a product page, including history.
+ *
+ * @param int $post_id
+ * @return float[]
+ */
+function pps_collect_stored_prices_for_post($post_id)
+{
+    $unique = array();
+
+    $current = pps_get_stored_price_raw($post_id);
+    if ($current !== null && is_numeric($current) && (float) $current > 0) {
+        $unique[(string) (float) $current] = (float) $current;
+    }
+
+    foreach (pps_get_stored_price_history_raw($post_id) as $item) {
+        if (! is_array($item) || ! isset($item['price']) || ! is_numeric($item['price'])) {
+            continue;
+        }
+        $price = (float) $item['price'];
+        if ($price > 0) {
+            $unique[(string) $price] = $price;
+        }
+    }
+
+    return array_values($unique);
+}
+
+function pps_chart_unit_label_enabled()
+{
+    return get_option('pps_chart_unit_label', '1') === '1';
+}
+
+function pps_get_chart_axis_unit_label()
+{
+    return pps_frontend_uses_toman_display() ? PPS_TOMAN_LABEL : PPS_CURRENCY_LABEL;
 }
 
 require_once PPS_PLUGIN_PATH . 'includes/admin/metabox.php';
