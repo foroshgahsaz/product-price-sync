@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Product Price Sync
  * Description: افزونه همگام‌سازی قیمت محصولات با API خارجی
- * Version: 1.2.5
+ * Version: 1.3.0
  * Author: محمد سیفی
  */
 
@@ -192,6 +192,7 @@ require_once PPS_PLUGIN_PATH . 'includes/admin/metabox.php';
 require_once PPS_PLUGIN_PATH . 'includes/admin/settings.php';
 require_once PPS_PLUGIN_PATH . 'includes/ajax-handler.php';
 require_once PPS_PLUGIN_PATH . 'includes/shortcode.php';
+require_once PPS_PLUGIN_PATH . 'includes/update-history.php';
 require_once PPS_PLUGIN_PATH . 'includes/cron.php';
 require_once PPS_PLUGIN_PATH . 'includes/frontend-currency-fix.php';
 
