@@ -20,10 +20,12 @@ class PPS_Frontend_Currency_Fix
 
         if (pps_frontend_uses_toman_display()) {
             add_filter('get_post_metadata', array($this, 'filter_price_post_meta'), 10, 4);
+            add_filter('get_post_metadata', array($this, 'filter_price_history_post_meta'), 10, 4);
         }
 
         add_action('template_redirect', array($this, 'maybe_start_output_buffer'), 0);
         add_action('wp_enqueue_scripts', array($this, 'enqueue_dom_fallback'));
+        add_action('wp_footer', array($this, 'render_chart_unit_label'), 50);
     }
 
     public function should_apply_on_this_request()
@@ -120,6 +122,48 @@ class PPS_Frontend_Currency_Fix
         return array((string) $display);
     }
 
+    public function filter_price_history_post_meta($check, $object_id, $meta_key, $single)
+    {
+        if ($meta_key !== 'product_price_list' || ! pps_is_public_price_context()) {
+            return $check;
+        }
+
+        if (null !== $check) {
+            return $check;
+        }
+
+        remove_filter('get_post_metadata', array($this, 'filter_price_history_post_meta'), 10);
+
+        $raw = get_post_meta($object_id, 'product_price_list', $single);
+
+        add_filter('get_post_metadata', array($this, 'filter_price_history_post_meta'), 10, 4);
+
+        if (! is_array($raw) || empty($raw)) {
+            return $check;
+        }
+
+        $transformed = array();
+
+        foreach ($raw as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $row = $item;
+
+            if (isset($item['price']) && is_numeric($item['price'])) {
+                $display = pps_amount_for_display($item['price']);
+                if ($display !== null) {
+                    $row['price'] = (int) $display;
+                }
+            }
+
+            $transformed[] = $row;
+        }
+
+        return array($transformed);
+    }
+
     /**
      * Replace formatted stored amounts with display amounts (singular + loops on archives).
      *
@@ -129,11 +173,7 @@ class PPS_Frontend_Currency_Fix
     public function replace_stored_prices_in_html($html)
     {
         if (is_singular()) {
-            $post_id = get_queried_object_id();
-            $stored = pps_get_stored_price_raw($post_id);
-            if ($stored !== null && is_numeric($stored) && (float) $stored > 0) {
-                $html = self::apply_price_string_replacements($html, (float) $stored);
-            }
+            $html = self::apply_all_post_price_replacements($html, get_queried_object_id());
 
             return $html;
         }
@@ -167,6 +207,16 @@ class PPS_Frontend_Currency_Fix
      * @param float  $stored
      * @return string
      */
+    public static function apply_all_post_price_replacements($html, $post_id)
+    {
+        $pairs = self::build_merged_replacement_pairs_for_post($post_id);
+        if (empty($pairs)) {
+            return $html;
+        }
+
+        return str_replace(array_keys($pairs), array_values($pairs), $html);
+    }
+
     public static function apply_price_string_replacements($html, $stored)
     {
         $pairs = self::build_price_replacement_pairs($stored);
@@ -175,6 +225,32 @@ class PPS_Frontend_Currency_Fix
         }
 
         return str_replace(array_keys($pairs), array_values($pairs), $html);
+    }
+
+    /**
+     * @param int $post_id
+     * @return array<string, string>
+     */
+    public static function build_merged_replacement_pairs_for_post($post_id)
+    {
+        $merged = array();
+
+        foreach (pps_collect_stored_prices_for_post($post_id) as $stored) {
+            $merged = array_merge($merged, self::build_price_replacement_pairs($stored));
+        }
+
+        if (empty($merged)) {
+            return array();
+        }
+
+        uksort(
+            $merged,
+            static function ($a, $b) {
+                return strlen($b) - strlen($a);
+            }
+        );
+
+        return $merged;
     }
 
     /**
@@ -239,10 +315,7 @@ class PPS_Frontend_Currency_Fix
 
         $pairs = array();
         if (is_singular()) {
-            $stored = pps_get_stored_price_raw(get_queried_object_id());
-            if ($stored !== null && is_numeric($stored) && (float) $stored > 0) {
-                $pairs = self::build_price_replacement_pairs((float) $stored);
-            }
+            $pairs = self::build_merged_replacement_pairs_for_post(get_queried_object_id());
         }
 
         $pairs_json = wp_json_encode($pairs, JSON_UNESCAPED_UNICODE);
@@ -330,5 +403,81 @@ class PPS_Frontend_Currency_Fix
 JS;
 
         wp_add_inline_script('pps-currency-fix', $script);
+    }
+
+    public function render_chart_unit_label()
+    {
+        if (! $this->should_apply_on_this_request() || ! is_singular()) {
+            return;
+        }
+
+        if (! pps_chart_unit_label_enabled()) {
+            return;
+        }
+
+        $unit = pps_get_chart_axis_unit_label();
+        ?>
+        <style>
+            .pps-chart-unit-label {
+                display: block;
+                text-align: right;
+                font-size: 13px;
+                font-weight: 600;
+                color: #555;
+                margin: 0 0 8px 0;
+                line-height: 1.4;
+            }
+        </style>
+        <script>
+        (function () {
+            var unit = <?php echo wp_json_encode($unit, JSON_UNESCAPED_UNICODE); ?>;
+
+            function injectLabel(root) {
+                if (!root || root.querySelector('.pps-chart-unit-label')) {
+                    return;
+                }
+
+                var label = document.createElement('div');
+                label.className = 'pps-chart-unit-label';
+                label.textContent = 'واحد محور عمودی نمودار: ' + unit;
+                root.insertBefore(label, root.firstChild);
+            }
+
+            function findChartRoots() {
+                var roots = [];
+                var selectors = [
+                    'canvas',
+                    'svg',
+                    '[class*="chart"]',
+                    '[class*="graph"]',
+                    '[id*="chart"]'
+                ];
+
+                selectors.forEach(function (sel) {
+                    document.querySelectorAll(sel).forEach(function (node) {
+                        var box = node.closest('[class*="chart"], [class*="graph"], [class*="price"]') || node.parentElement;
+                        if (box && roots.indexOf(box) === -1) {
+                            roots.push(box);
+                        }
+                    });
+                });
+
+                return roots;
+            }
+
+            function run() {
+                findChartRoots().forEach(injectLabel);
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', run);
+            } else {
+                run();
+            }
+
+            setTimeout(run, 1500);
+        })();
+        </script>
+        <?php
     }
 }
