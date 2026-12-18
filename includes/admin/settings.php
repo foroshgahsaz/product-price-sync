@@ -25,6 +25,12 @@ class PPS_Settings
         register_setting('pps_settings_group', 'pps_api_url');
         register_setting('pps_settings_group', 'pps_api_token');
         register_setting('pps_settings_group', 'pps_post_types');
+        register_setting('pps_settings_group', 'pps_theme_currency_fix', array(
+            'sanitize_callback' => array($this, 'sanitize_checkbox'),
+        ));
+        register_setting('pps_settings_group', 'pps_theme_fix_scope', array(
+            'sanitize_callback' => array($this, 'sanitize_theme_fix_scope'),
+        ));
 
         add_settings_section(
             'pps_api_section',
@@ -64,6 +70,29 @@ class PPS_Settings
             'pps-settings',
             'pps_api_section'
         );
+
+        add_settings_section(
+            'pps_theme_section',
+            'قالب کدشده (نمایش ریال)',
+            array($this, 'render_theme_section'),
+            'pps-settings'
+        );
+
+        add_settings_field(
+            'pps_theme_currency_fix',
+            'جایگزینی «تومان» در خروجی قالب',
+            array($this, 'render_theme_currency_fix_field'),
+            'pps-settings',
+            'pps_theme_section'
+        );
+
+        add_settings_field(
+            'pps_theme_fix_scope',
+            'محدوده اعمال',
+            array($this, 'render_theme_fix_scope_field'),
+            'pps-settings',
+            'pps_theme_section'
+        );
     }
 
     public function render_settings_page()
@@ -76,6 +105,7 @@ class PPS_Settings
                 <h3 style="margin-top: 0;">ℹ️ توضیحات مهم</h3>
                 <p>✅ برای کدهای محصول که با <code>bast-darbast_</code> شروع می‌شوند، توکن ارسال نمی‌شود (رایگان)</p>
                 <p>✅ برای بقیه کدهای محصول، توکن الزامی است</p>
+                <p>✅ اگر قالب کدشده است و هنوز «تومان» می‌بینید، بخش <strong>قالب کدشده</strong> را فعال کنید.</p>
             </div>
 
             <form method="post" action="options.php">
@@ -199,6 +229,49 @@ class PPS_Settings
         }
         echo '</div>';
         echo '<p class="description">انواع محتوایی که می‌خواهید متاباکس قیمت روی آن‌ها نمایش داده شود را انتخاب کنید.</p>';
+    }
+
+    public function sanitize_checkbox($value)
+    {
+        return $value === '1' ? '1' : '0';
+    }
+
+    public function sanitize_theme_fix_scope($value)
+    {
+        $allowed = array('configured_post_types', 'entire_frontend');
+
+        return in_array($value, $allowed, true) ? $value : 'configured_post_types';
+    }
+
+    public function render_theme_section()
+    {
+        echo '<p>وقتی نمی‌توانید فایل قالب را ویرایش کنید، افزونه قبل از ارسال HTML به مرورگر «تومان» را با «ریال» عوض می‌کند.</p>';
+    }
+
+    public function render_theme_currency_fix_field()
+    {
+        $enabled = get_option('pps_theme_currency_fix', '1');
+        echo '<input type="hidden" name="pps_theme_currency_fix" value="0" />';
+        echo '<label>';
+        echo '<input type="checkbox" name="pps_theme_currency_fix" value="1" ' . checked($enabled, '1', false) . ' /> ';
+        echo 'فعال — جایگزینی خودکار در صفحات انتخاب‌شده';
+        echo '</label>';
+        echo '<p class="description">برای قالب‌های ionCube / Zend Guard و مشابه. روی متن مقالات تأثیر نمی‌گذارد اگر محدوده را «انواع محتوای انتخاب‌شده» بگذارید.</p>';
+    }
+
+    public function render_theme_fix_scope_field()
+    {
+        $scope = get_option('pps_theme_fix_scope', 'configured_post_types');
+        $options = array(
+            'configured_post_types' => 'فقط آرشیو و صفحه تکی انواع محتوای انتخاب‌شده (پیشنهادی)',
+            'entire_frontend'       => 'کل سایت (همه صفحات عمومی)',
+        );
+
+        echo '<select name="pps_theme_fix_scope">';
+        foreach ($options as $value => $label) {
+            echo '<option value="' . esc_attr($value) . '" ' . selected($scope, $value, false) . '>' . esc_html($label) . '</option>';
+        }
+        echo '</select>';
     }
 
     public function render_auto_update_field()
